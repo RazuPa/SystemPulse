@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -595,6 +596,93 @@ function App() {
         false
       );
     }
+  }
+
+  // ============================================================
+  // SCENARIOS (try-it controls on the overview)
+  // ============================================================
+
+  const baselineResponse = useRef(
+    new Map<string, number>()
+  );
+
+  async function handleScenario(
+    service: Service,
+    mode: "outage" | "slow" | "recover"
+  ): Promise<string> {
+    const key = String(service.id);
+    const current = Number(
+      service.responseTime ?? 0
+    );
+
+    if (
+      current > 0 &&
+      !baselineResponse.current.has(key)
+    ) {
+      baselineResponse.current.set(
+        key,
+        current
+      );
+    }
+
+    const baseline =
+      baselineResponse.current.get(key) ??
+      100;
+
+    const uptime = String(
+      parseUptime(service.uptime) ?? 99.9
+    );
+
+    if (mode === "recover") {
+      const open = incidents.filter(
+        (incident) =>
+          incident.service ===
+            service.name &&
+          (incident.title ?? "").startsWith(
+            "Simulated"
+          )
+      );
+
+      await updateService(service.id, {
+        name: service.name,
+        status: "online",
+        responseTime: String(baseline),
+        uptime,
+      });
+
+      for (const incident of open) {
+        await resolveIncident(incident.id);
+      }
+
+      await loadDashboard();
+
+      return `${service.name} recovered`;
+    }
+
+    const outage = mode === "outage";
+
+    await updateService(service.id, {
+      name: service.name,
+      status: outage ? "offline" : "warning",
+      responseTime: outage
+        ? "0"
+        : String(Math.round(baseline * 4)),
+      uptime,
+    });
+
+    await createIncident({
+      service: service.name,
+      title: outage
+        ? "Simulated outage: service not responding"
+        : "Simulated slowdown: response time above threshold",
+      severity: outage ? "critical" : "high",
+    });
+
+    await loadDashboard();
+
+    return outage
+      ? `${service.name} went offline`
+      : `${service.name} is responding slowly`;
   }
 
   async function handleResolveIncident(
@@ -1419,6 +1507,12 @@ function App() {
             incidents={
               sortedIncidents
             }
+            incidentHistory={
+              incidentHistory
+            }
+            onScenario={
+              handleScenario
+            }
             overview={
               overview
             }
@@ -1427,9 +1521,6 @@ function App() {
             }
             onServiceDetails={
               setSelectedService
-            }
-            onEditService={
-              openEditService
             }
             onIncidentDetails={
               setSelectedIncident
