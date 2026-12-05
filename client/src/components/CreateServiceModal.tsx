@@ -75,7 +75,7 @@ function CreateServiceModal({
     setCustomMode,
   ] = useState(false);
 
-  function useExample(
+  function applyExample(
     example:
       (typeof SERVICE_EXAMPLES)[number]
   ) {
@@ -170,7 +170,7 @@ function CreateServiceModal({
                     className="secondary-action"
                     disabled={saving}
                     onClick={() =>
-                      useExample(
+                      applyExample(
                         example
                       )
                     }
